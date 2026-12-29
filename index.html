@@ -91,6 +91,11 @@
   @keyframes entrar-lado { from { translate: 100% 0; } }
   @keyframes posar { from { opacity: 0; rotate: -5deg; scale: .9; } }
   @keyframes llover { to { translate: 0 110vh; rotate: 360deg; } }
+
+  /* Viajes: sitios unidos por una línea */
+  .viaje-nombre { font-weight: 700; font-size: 14px; }
+  .elegir { display: flex; flex-wrap: wrap; gap: 6px; }
+  .elegir button { min-height: 40px; font-size: 16px; }
 </style>
 </head>
 <body class="inicio">
@@ -171,12 +176,44 @@ const marcadores = new Map();
 let filtro = 'todos';
 const tipoDe = s => s.tipo === 'quiero' ? 'quiero' : 'visitado';
 
+/* Une con una línea los sitios que comparten nombre de viaje */
+const lineas = L.layerGroup().addTo(mapa);
+const coloresViaje = ['#1f5f8b', '#2f6b3a', '#7a3e8e', '#b4540a', '#8b1e3f', '#0b6e70'];
+const claveViaje = s => (s.viaje || '').trim().toLowerCase();
+
+function viajes() {
+  const grupos = new Map();
+  for (const { sitio } of marcadores.values()) {
+    const k = claveViaje(sitio);
+    if (!k) continue;
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(sitio);
+  }
+  for (const g of grupos.values()) g.sort((a, b) => (a.orden || 0) - (b.orden || 0));
+  return grupos;
+}
+
+function pintarViajes() {
+  lineas.clearLayers();
+  for (const [k, todos] of viajes()) {
+    const g = todos.filter(s => filtro === 'todos' || filtro === tipoDe(s));
+    if (g.length < 2) continue;
+    const color = coloresViaje[[...k].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 0) % coloresViaje.length];
+    const linea = L.polyline(g.map(s => [s.lat, s.lon]), { color, weight: 5, dashArray: '8 10' }).addTo(lineas);
+    const nombre = document.createElement('span'); // como texto, nunca como HTML
+    nombre.textContent = g[0].viaje.trim();
+    linea.bindTooltip(nombre, { permanent: true, direction: 'bottom', offset: [0, 14], className: 'viaje-nombre' });
+    linea.on('click', () => mapa.fitBounds(linea.getBounds(), { padding: [50, 50] }));
+  }
+}
+
 function aplicarFiltro() {
   for (const m of marcadores.values()) {
     if (filtro === 'todos' || filtro === tipoDe(m.sitio)) m.addTo(mapa);
     else m.remove();
   }
   document.querySelectorAll('#filtros button').forEach(b => b.setAttribute('aria-pressed', b.dataset.filtro === filtro));
+  pintarViajes();
 }
 document.querySelectorAll('#filtros button').forEach(b => b.onclick = () => {
   filtro = b.dataset.filtro;
@@ -311,6 +348,22 @@ function ficha(sitio) {
       campo('ano', { type: 'number', placeholder: 'Año', min: 1900, max: 2100 }), mes,
       texto('quien', '¿Con quién fuimos?'), texto('nota', 'Un recuerdo o lo que más gustó'));
   }
+  const viaje = texto('viaje', 'Nombre del viaje (ej. Ruta del norte)');
+  const elegir = crear('div', { className: 'elegir' });
+  const ponerViaje = valor => {
+    sitio.viaje = valor;
+    if (!sitio.orden && valor.trim()) sitio.orden = Date.now();
+    pintarViajes();
+    guardar(sitio);
+  };
+  viaje.oninput = () => ponerViaje(viaje.value);
+  for (const [k, g] of viajes()) {
+    if (k === claveViaje(sitio)) continue;
+    const b = crear('button', { type: 'button', textContent: `+ ${g[0].viaje.trim()}` });
+    b.onclick = () => { viaje.value = g[0].viaje.trim(); ponerViaje(viaje.value); elegir.hidden = true; };
+    elegir.append(b);
+  }
+  campos.push(viaje, elegir);
   const cambiar = crear('button', { type: 'button', className: 'cambiar', textContent: quiero ? '¡Ya hemos ido!' : 'Pasar a «Queremos ir»' });
   cambiar.onclick = async () => {
     sitio.tipo = quiero ? 'visitado' : 'quiero';
@@ -331,6 +384,7 @@ function ficha(sitio) {
       marcadores.get(sitio.id).remove();
       marcadores.delete(sitio.id);
       cerrarFicha();
+      pintarViajes();
       resumen();
     } catch { avisar('No se ha podido quitar.'); }
   };
@@ -484,7 +538,7 @@ function abrirAlbum() {
     const t = crear('button', { type: 'button', className: 'tarjeta' });
     t.append(sitio.foto ? crear('img', { src: sitio.foto, alt: '' }) : crear('div', { className: 'sinfoto', textContent: '📷' }),
       crear('span', { textContent: sitio.nombre }));
-    const detalle = [sitio.mes, sitio.nota].filter(Boolean).join(' · ');
+    const detalle = [sitio.viaje, sitio.mes, sitio.nota].filter(Boolean).join(' · ');
     if (detalle) t.append(crear('small', { textContent: detalle }));
     t.onclick = () => {
       $('album').hidden = true;
@@ -507,6 +561,7 @@ $('cerrarAlbum').onclick = () => { $('album').hidden = true; };
   try {
     db = await abrir();
     (await operar('readonly', s => s.getAll())).forEach(pintar);
+    pintarViajes();
     navigator.storage?.persist?.();
   } catch {
     avisar('Este navegador no deja guardar datos.');
