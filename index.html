@@ -119,6 +119,7 @@
   <div id="paginas"></div>
 </section>
   <div id="copias">
+    <button type="button" id="inicio">Inicio</button>
     <button type="button" id="nuevo" class="principal">+ Añadir sitio</button>
     <button type="button" id="verAlbum">Álbum</button>
     <button type="button" id="exportar">Guardar copia</button>
@@ -443,6 +444,19 @@ $('archivo').onchange = async e => {
   } catch {
     avisar('No se ha podido cargar la copia.');
   }
+};
+
+$('inicio').onclick = () => {
+  mapa.stop();
+  cerrarFicha();
+  $('resultados').replaceChildren();
+  $('texto').value = '';
+  avisar('');
+  filtro = 'todos';
+  aplicarFiltro();
+  mapa.setView([30, 0], 2, { animate: false });
+  document.body.classList.add('inicio'); // después de mover el mapa, para que no suba el buscador
+  mapa.invalidateSize();
 };
 
 $('nuevo').onclick = () => {
