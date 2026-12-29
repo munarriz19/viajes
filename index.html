@@ -77,6 +77,19 @@
   body:not(.inicio) #resumen { font-size: 14px; margin-bottom: 8px; padding: 4px 12px; }
   body:not(.inicio) #filtros { margin-top: 8px; }
   body.inicio #copias { position: absolute; z-index: 1000; bottom: 28px; left: 0; right: 0; background: none; }
+
+  /* Álbum: tarjetas ordenadas por año */
+  #album { position: fixed; inset: 0; z-index: 2000; overflow-y: auto; background: #fff8ec; padding: 0 12px 24px; }
+  #album[hidden] { display: none; }
+  #album .barra { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 10px 0; background: #fff8ec; }
+  #album h2 { margin: 16px 0 8px; font-size: 22px; color: #4a2599; }
+  #album .barra h2 { margin: 0; }
+  .rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .tarjeta { display: flex; flex-direction: column; justify-content: flex-start; padding: 0 0 8px; overflow: hidden; border-radius: 16px; background: #fff; font-size: 16px; }
+  .tarjeta img, .tarjeta .sinfoto { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+  .tarjeta .sinfoto { display: grid; place-items: center; background: #e9e2fb; font-size: 40px; }
+  .tarjeta span, .tarjeta small { padding: 6px 8px 0; }
+  .tarjeta small { font-weight: 400; font-size: 14px; }
 </style>
 </head>
 <body class="inicio">
@@ -96,7 +109,12 @@
   </div>
 </header>
 <div id="mapa"></div>
+<section id="album" aria-label="Álbum de viajes" hidden>
+  <div class="barra"><h2>Nuestro álbum</h2><button type="button" id="cerrarAlbum">Volver al mapa</button></div>
+  <div id="paginas"></div>
+</section>
   <div id="copias">
+    <button type="button" id="verAlbum">Álbum</button>
     <button type="button" id="exportar">Guardar copia</button>
     <button type="button" id="importar">Cargar copia</button>
     <input type="file" id="archivo" accept=".json,application/json" hidden>
@@ -386,6 +404,47 @@ $('archivo').onchange = async e => {
     avisar('No se ha podido cargar la copia.');
   }
 };
+
+/* Álbum */
+const meses = 'Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre'.split(' ');
+function abrirAlbum() {
+  const crear = (tipo, props) => Object.assign(document.createElement(tipo), props);
+  const vistos = [...marcadores.values()].map(m => m.sitio).filter(s => tipoDe(s) === 'visitado')
+    .sort((a, b) => (Number(b.ano) || 0) - (Number(a.ano) || 0) || meses.indexOf(b.mes) - meses.indexOf(a.mes));
+  const paginas = $('paginas');
+  paginas.replaceChildren();
+  if (!vistos.length) paginas.append(crear('p', { textContent: 'Todavía no hay viajes en el álbum.' }));
+  let ano, rejilla;
+  for (const sitio of vistos) {
+    const suAno = sitio.ano || 'Sin año';
+    if (suAno !== ano) {
+      ano = suAno;
+      rejilla = crear('div', { className: 'rejilla' });
+      paginas.append(crear('h2', { textContent: ano }), rejilla);
+    }
+    const t = crear('button', { type: 'button', className: 'tarjeta' });
+    t.append(sitio.foto ? crear('img', { src: sitio.foto, alt: '' }) : crear('div', { className: 'sinfoto', textContent: '📷' }),
+      crear('span', { textContent: sitio.nombre }));
+    const detalle = [sitio.mes, sitio.nota].filter(Boolean).join(' · ');
+    if (detalle) t.append(crear('small', { textContent: detalle }));
+    t.onclick = () => {
+      $('album').hidden = true;
+      subirBuscador();
+      filtro = 'todos';
+      aplicarFiltro();
+      const m = marcadores.get(sitio.id);
+      mapa.invalidateSize();
+      mapa.setView([sitio.lat, sitio.lon], 10, { animate: false });
+      m.openPopup();
+      encajar(m);
+    };
+    rejilla.append(t);
+  }
+  $('album').hidden = false;
+  $('album').scrollTop = 0;
+}
+$('verAlbum').onclick = abrirAlbum;
+$('cerrarAlbum').onclick = () => { $('album').hidden = true; };
 
 (async () => {
   try {
