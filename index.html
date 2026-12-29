@@ -9,87 +9,69 @@
 <title>Nuestros viajes</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
+  :root { --papel: #f7f0e1; --hoja: #fffdf7; --tinta: #33291f; --terracota: #a94a2a; --linea: #d8c9a8; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; font: 18px system-ui, sans-serif; color: #1d2b36; background: #fff; }
-  body { display: flex; flex-direction: column; height: 100dvh; }
-  header { padding: 10px; background: #14506b; color: #fff; }
-  h1 { font-size: 22px; margin: 0 0 4px; }
-  #resumen { margin: 0 0 8px; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column; height: 100dvh; font: 18px system-ui, sans-serif; color: var(--tinta); background: var(--papel); }
+  h1, h2, .titulo { font-family: Georgia, "Times New Roman", serif; }
+  button, input, select { font: inherit; color: var(--tinta); }
+  button { min-height: 48px; padding: 8px 16px; border: 2px solid var(--terracota); border-radius: 10px; background: var(--hoja); font-weight: 600; cursor: pointer; }
+  button.principal { background: var(--terracota); color: #fff; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #1f5f8b; outline-offset: 2px; }
+  input, select { width: 100%; min-width: 0; padding: 12px; border: 2px solid var(--linea); border-radius: 10px; background: #fff; }
+
+  header { padding: 10px; background: var(--papel); border-bottom: 2px solid var(--linea); }
+  h1 { margin: 0 0 8px; font-size: 28px; }
+  #resumen { margin: 0 0 8px; font-size: 15px; }
   form { display: flex; gap: 8px; }
-  input { flex: 1; min-width: 0; font: inherit; padding: 12px; border: 0; border-radius: 8px; }
-  button { font: inherit; font-weight: 600; padding: 12px 16px; border: 0; border-radius: 8px; background: #ffc857; color: #1d2b36; cursor: pointer; }
   #resultados { max-height: 40vh; overflow-y: auto; }
-  #resultados button { display: block; width: 100%; text-align: left; margin-top: 6px; background: #fff; font-weight: 400; }
+  .resultado { margin-top: 8px; padding: 10px; background: var(--hoja); border: 1px solid var(--linea); border-radius: 10px; text-align: left; font-size: 16px; }
+  .resultado button { margin: 8px 8px 0 0; }
   #aviso { margin: 6px 0 0; }
   #aviso:empty { display: none; }
-  #copias { display: flex; gap: 8px; margin-top: 8px; }
-  #copias button { font-size: 15px; padding: 8px 12px; background: #fff; }
-  #mapa { flex: 1; min-height: 0; }
-  .popup button { background: #f6d5d1; margin-top: 8px; font-size: 16px; }
+  #filtros { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  #filtros button { min-height: 44px; font-size: 16px; padding: 6px 12px; }
+  #filtros button[aria-pressed=true] { background: var(--tinta); border-color: var(--tinta); color: #fff; }
 
-  /* Estilo alegre y colorido */
-  body { font-family: ui-rounded, "Nunito", system-ui, sans-serif; background: #fff8ec; }
-  header { background: linear-gradient(120deg, #6c3ce1, #e0357a 60%, #f4692e); padding: 14px; border-bottom: 6px solid #ffd23f; }
-  h1 { font-size: 28px; }
-  #resumen { display: inline-block; background: #fff; color: #4a2599; font-weight: 700; padding: 6px 14px; border-radius: 99px; margin-bottom: 10px; }
-  input { border-radius: 99px; padding: 14px 18px; }
-  button { border-radius: 99px; background: #ffd23f; color: #2b1656; min-height: 48px; box-shadow: 0 4px 0 rgba(43,22,86,.35); }
-  button:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(43,22,86,.35); }
-  button:focus-visible, input:focus-visible { outline: 3px solid #1d1035; outline-offset: 2px; }
-  #resultados button { border-radius: 16px; background: #fff; }
-  #copias button { background: #c9fff0; min-height: 40px; }
-  .popup button { background: #ffd9e6; }
-  .leaflet-popup-content-wrapper { border-radius: 18px; border: 3px solid #6c3ce1; font-size: 18px; }
-  .chincheta span { display: block; width: 30px; height: 30px; border: 3px solid #fff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 3px 8px rgba(0,0,0,.45); }
-
-  /* Al abrir, buscador en el centro; al usarlo, sube arriba */
-  header { animation: entrar .35s ease-out; }
-  body.inicio header { position: absolute; z-index: 1000; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    width: min(92vw, 520px); max-height: 92dvh; overflow-y: auto; text-align: center; border: 4px solid #ffd23f; border-radius: 28px;
-    box-shadow: 0 12px 40px rgba(29,16,53,.45); animation: none; }
-  body.inicio #copias { justify-content: center; }
-  @keyframes entrar { from { opacity: 0; transform: translateY(30px); } }
-
-  /* Ficha de cada sitio */
-  .popup { display: flex; flex-direction: column; gap: 8px; width: 230px; }
-  .popup img { width: 100%; max-height: 180px; object-fit: contain; border-radius: 10px; }
-  .popup input[type=text], .popup input[type=number] { flex: none; width: 100%; padding: 8px 12px; border: 2px solid #cbbcf0; border-radius: 10px; font-size: 16px; }
-  .popup button { margin: 0; min-height: 40px; padding: 8px; font-size: 16px; }
-  .popup .foto { background: #ffd23f; }
-
-  /* Filtros, tipos de sitio y resultados */
-  #filtros { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-  #filtros button { font-size: 15px; min-height: 40px; padding: 6px 12px; background: #fff; }
-  #filtros button[aria-pressed=true] { background: #2b1656; color: #fff; }
-  body.inicio #filtros { justify-content: center; }
-  .resultado { background: #fff; color: #2b1656; border-radius: 16px; padding: 8px; margin-top: 8px; text-align: left; font-size: 16px; }
-  #resultados .resultado button { display: inline-block; width: auto; margin: 6px 6px 3px 0; background: #ffd23f; font-size: 15px; font-weight: 700; }
-  #resultados .resultado button + button { background: #c9fff0; }
-  .popup select, .popup input[type=url] { width: 100%; padding: 8px 12px; border: 2px solid #cbbcf0; border-radius: 10px; font: 16px inherit; background: #fff; flex: none; }
-  .popup .cambiar { background: #c9fff0; }
-  .chincheta span.quiero { background: #fff; border-color: #f4692e; }
-  .chincheta span.quiero::after { content: "★"; display: block; transform: rotate(45deg); color: #f4692e; font: 16px/24px sans-serif; text-align: center; }
-
-  /* Cabecera compacta para dejar sitio al mapa; las copias van abajo */
-  #copias { margin: 0; padding: 8px; justify-content: center; background: #fff8ec; }
-  body:not(.inicio) header { padding: 10px; }
+  body.inicio header { position: absolute; z-index: 1000; top: 45%; left: 50%; transform: translate(-50%, -50%); width: min(92vw, 500px);
+    max-height: 70dvh; overflow-y: auto; padding: 18px; text-align: center; background: var(--hoja); border: 1px solid var(--linea);
+    border-radius: 16px; box-shadow: 0 10px 34px rgba(51,41,31,.3); }
+  body.inicio #filtros, body.inicio #resumen { display: none; }
   body:not(.inicio) h1 { display: none; }
-  body:not(.inicio) #resumen { font-size: 14px; margin-bottom: 8px; padding: 4px 12px; }
-  body:not(.inicio) #filtros { margin-top: 8px; }
-  body.inicio #copias { position: absolute; z-index: 1000; bottom: 28px; left: 0; right: 0; background: none; }
 
-  /* Álbum: tarjetas ordenadas por año */
-  #album { position: fixed; inset: 0; z-index: 2000; overflow-y: auto; background: #fff8ec; padding: 0 12px 24px; }
-  #album[hidden] { display: none; }
-  #album .barra { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 10px 0; background: #fff8ec; }
-  #album h2 { margin: 16px 0 8px; font-size: 22px; color: #4a2599; }
+  #mapa { flex: 1; min-height: 0; }
+  .leaflet-tile-pane { filter: sepia(.35) saturate(.85); }
+  .chincheta span { display: block; width: 32px; height: 32px; border: 3px solid #fff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+    background: var(--terracota); box-shadow: 0 3px 8px rgba(0,0,0,.4); }
+  .chincheta span.quiero { background: #fff; border-color: #1f5f8b; }
+  .chincheta span.quiero::after { content: "★"; display: block; transform: rotate(45deg); color: #1f5f8b; font: 16px/26px sans-serif; text-align: center; }
+
+  #copias { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 8px; background: var(--papel); border-top: 2px solid var(--linea); }
+  #copias button { font-size: 16px; padding: 6px 10px; }
+
+  /* Ficha polaroid: abajo en el móvil, a la derecha en el portátil */
+  #ficha { position: fixed; z-index: 1500; left: 0; right: 0; bottom: 0; max-height: 75dvh; overflow-y: auto; padding: 0 14px 20px;
+    background: var(--papel); border-radius: 18px 18px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.3); }
+  @media (min-width: 800px) { #ficha { left: auto; top: 0; width: 400px; max-height: none; border-radius: 0; } body.conficha { padding-right: 400px; } }
+  .cerrar { position: sticky; top: 0; z-index: 1; display: flex; justify-content: flex-end; padding: 10px 0; background: var(--papel); }
+  .polaroid { padding: 10px 10px 14px; background: #fff; box-shadow: 0 3px 12px rgba(0,0,0,.2); text-align: center; }
+  .polaroid img, .polaroid .sinfoto { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #eee5d2; }
+  .polaroid .sinfoto { display: grid; place-items: center; font-size: 48px; }
+  .polaroid .titulo { display: block; margin-top: 10px; font-size: 24px; }
+  #contenido { display: flex; flex-direction: column; gap: 10px; }
+  #contenido a { font-size: 18px; color: #1f5f8b; }
+
+  #album { position: fixed; inset: 0; z-index: 2000; overflow-y: auto; background: var(--papel); padding: 0 12px 24px; }
+  #album .barra { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding: 10px 0; background: var(--papel); }
+  #album h2 { margin: 16px 0 8px; font-size: 22px; }
   #album .barra h2 { margin: 0; }
-  .rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-  .tarjeta { display: flex; flex-direction: column; justify-content: flex-start; padding: 0 0 8px; overflow: hidden; border-radius: 16px; background: #fff; font-size: 16px; }
+  .rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+  .tarjeta { display: flex; flex-direction: column; justify-content: flex-start; padding: 8px 8px 12px; border: 0; border-radius: 2px; background: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.2); }
   .tarjeta img, .tarjeta .sinfoto { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
-  .tarjeta .sinfoto { display: grid; place-items: center; background: #e9e2fb; font-size: 40px; }
-  .tarjeta span, .tarjeta small { padding: 6px 8px 0; }
-  .tarjeta small { font-weight: 400; font-size: 14px; }
+  .tarjeta .sinfoto { display: grid; place-items: center; background: #eee5d2; font-size: 40px; }
+  .tarjeta span, .tarjeta small { padding-top: 6px; }
+  .tarjeta small { font-weight: 400; font-size: 15px; }
 </style>
 </head>
 <body class="inicio">
@@ -98,7 +80,7 @@
   <p id="resumen"></p>
   <form id="buscador">
     <input id="texto" type="search" placeholder="Pueblo o ciudad" aria-label="Pueblo o ciudad" autocomplete="off">
-    <button>Buscar</button>
+    <button class="principal">Buscar</button>
   </form>
   <p id="aviso" role="status"></p>
   <div id="resultados"></div>
@@ -109,11 +91,16 @@
   </div>
 </header>
 <div id="mapa"></div>
+<aside id="ficha" aria-label="Ficha del sitio" hidden>
+  <div class="cerrar"><button type="button" id="cerrarFicha">Cerrar</button></div>
+  <div id="contenido"></div>
+</aside>
 <section id="album" aria-label="Álbum de viajes" hidden>
   <div class="barra"><h2>Nuestro álbum</h2><button type="button" id="cerrarAlbum">Volver al mapa</button></div>
   <div id="paginas"></div>
 </section>
   <div id="copias">
+    <button type="button" id="nuevo" class="principal">+ Añadir sitio</button>
     <button type="button" id="verAlbum">Álbum</button>
     <button type="button" id="exportar">Guardar copia</button>
     <button type="button" id="importar">Cargar copia</button>
@@ -130,14 +117,9 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
 }).addTo(mapa);
-/* Chinchetas de colores: un color por país */
-const colores = ['#e0357a', '#6c3ce1', '#f4692e', '#0a9d7c', '#1677d2', '#c62f2f'];
-const chincheta = sitio => {
-  const n = [...(sitio.pais || '')].reduce((a, c) => a * 31 + c.charCodeAt(0), 0);
-  const html = sitio.tipo === 'quiero' ? '<span class="quiero"></span>'
-    : `<span style="background:${colores[n % colores.length]}"></span>`;
-  return L.divIcon({ className: 'chincheta', html, iconSize: [30, 30], iconAnchor: [15, 36], popupAnchor: [0, -34] });
-};
+/* Chinchetas: terracota = visitado; hueca con estrella = queremos ir */
+const chincheta = sitio => L.divIcon({ className: 'chincheta', iconSize: [32, 32], iconAnchor: [16, 39],
+  html: `<span class="${sitio.tipo === 'quiero' ? 'quiero' : ''}"></span>` });
 
 function subirBuscador() {
   if (!document.body.classList.contains('inicio')) return;
@@ -145,6 +127,7 @@ function subirBuscador() {
   mapa.invalidateSize();
 }
 mapa.on('click movestart', subirBuscador);
+mapa.on('click', () => cerrarFicha());
 
 new ResizeObserver(() => mapa.invalidateSize()).observe($('mapa'));
 
@@ -190,17 +173,29 @@ function resumen() {
     : 'Busca el primer sitio';
 }
 
-/* Ajusta la ficha al alto del mapa y lo desplaza para que se vea entera */
-function encajar(m) {
-  const p = m?.getPopup();
-  if (!p?.isOpen()) return;
-  p.options.maxHeight = Math.max(150, mapa.getSize().y - 100);
-  // Recoloca sin volver a insertar el contenido, para no quitar el foco al campo que se está escribiendo
-  p._updateLayout();
-  p._updatePosition();
-  p._adjustPan();
+/* Panel con la ficha de un sitio */
+let abierto = null;
+function cerrarFicha() {
+  abierto = null;
+  $('ficha').hidden = true;
+  document.body.classList.remove('conficha');
 }
-mapa.on('popupopen', e => encajar(e.popup._source));
+$('cerrarFicha').onclick = cerrarFicha;
+
+function abrirFicha(m) {
+  subirBuscador();
+  abierto = m.sitio.id;
+  $('contenido').replaceChildren(ficha(m.sitio));
+  const panel = $('ficha');
+  panel.hidden = false;
+  document.body.classList.add('conficha');
+  panel.scrollTop = 0;
+  // Deja la chincheta a la vista, fuera del panel
+  mapa.invalidateSize();
+  const lateral = matchMedia('(min-width: 800px)').matches;
+  const tapado = lateral ? 0 : Math.max(0, $('mapa').getBoundingClientRect().bottom - panel.getBoundingClientRect().top);
+  mapa.panInside(m.getLatLng(), { paddingTopLeft: [40, 50], paddingBottomRight: lateral ? [40, 40] : [40, tapado + 10] });
+}
 
 /* Reduce la foto antes de guardarla */
 async function reducir(archivo) {
@@ -221,12 +216,13 @@ async function guardar(sitio) {
 
 function ficha(sitio) {
   const caja = document.createElement('div');
-  caja.className = 'popup';
+  caja.id = 'datos';
+  caja.style.display = 'contents';
   const crear = (tipo, props) => Object.assign(document.createElement(tipo), props);
-  const nombre = crear('strong', { textContent: sitio.nombre });
+  const marco = crear('div', { className: 'polaroid' });
+  const hueco = crear('div', { className: 'sinfoto', textContent: tipoDe(sitio) === 'quiero' ? '★' : '📷', hidden: !!sitio.foto && tipoDe(sitio) !== 'quiero' });
   const img = crear('img', { alt: `Foto de ${sitio.nombre}`, hidden: !sitio.foto });
   if (sitio.foto) img.src = sitio.foto;
-  img.onload = () => encajar(marcadores.get(sitio.id));
   const archivo = crear('input', { type: 'file', accept: 'image/*', hidden: true });
   const poner = crear('button', { type: 'button', className: 'foto', textContent: sitio.foto ? 'Cambiar foto' : 'Añadir foto' });
   poner.onclick = () => archivo.click();
@@ -237,6 +233,7 @@ function ficha(sitio) {
     catch { return alert('No se ha podido leer esa foto. Prueba con una en formato JPG.'); }
     img.src = sitio.foto;
     img.hidden = false;
+    hueco.hidden = true;
     poner.textContent = 'Cambiar foto';
     await guardar(sitio);
   };
@@ -258,7 +255,7 @@ function ficha(sitio) {
       abrirEnlace.hidden = !valido;
       if (valido) abrirEnlace.href = enlace.value;
     };
-    enlace.addEventListener('change', () => { verEnlace(); encajar(marcadores.get(sitio.id)); });
+    enlace.addEventListener('change', verEnlace);
     verEnlace();
     campos.push(texto('ver', 'Qué queremos ver'), enlace, abrirEnlace, texto('recomienda', '¿Quién lo recomendó?'));
   } else {
@@ -268,7 +265,7 @@ function ficha(sitio) {
     'Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre'.split(' ')
       .forEach(n => mes.append(new Option(n, n)));
     mes.value = sitio.mes || '';
-    campos.push(img, poner, archivo,
+    campos.push(poner, archivo,
       campo('ano', { type: 'number', placeholder: 'Año', min: 1900, max: 2100 }), mes,
       texto('quien', '¿Con quién fuimos?'), texto('nota', 'Un recuerdo o lo que más gustó'));
   }
@@ -278,11 +275,10 @@ function ficha(sitio) {
     await guardar(sitio);
     const m = marcadores.get(sitio.id);
     m.setIcon(chincheta(sitio));
-    m.setPopupContent(ficha(sitio));
     filtro = 'todos';
     aplicarFiltro();
     resumen();
-    encajar(m);
+    abrirFicha(m);
   };
   const quitar = crear('button', { type: 'button', textContent: 'Quitar chincheta' });
   quitar.onclick = async () => {
@@ -291,16 +287,20 @@ function ficha(sitio) {
       if (db) await operar('readwrite', s => s.delete(sitio.id));
       marcadores.get(sitio.id).remove();
       marcadores.delete(sitio.id);
+      cerrarFicha();
       resumen();
     } catch { avisar('No se ha podido quitar.'); }
   };
-  caja.append(nombre, ...campos, cambiar, quitar);
+  if (quiero) img.hidden = true;
+  marco.append(img, hueco, crear('span', { className: 'titulo', textContent: sitio.nombre }));
+  caja.append(marco, ...campos, cambiar, quitar);
   return caja;
 }
 
 function pintar(sitio) {
-  const m = L.marker([sitio.lat, sitio.lon], { icon: chincheta(sitio), title: sitio.nombre, alt: sitio.nombre }).addTo(mapa).bindPopup(ficha(sitio), { maxHeight: 380, minWidth: 230 });
+  const m = L.marker([sitio.lat, sitio.lon], { icon: chincheta(sitio), title: sitio.nombre, alt: sitio.nombre }).addTo(mapa);
   m.sitio = sitio;
+  m.on('click', () => abrirFicha(m));
   marcadores.set(sitio.id, m);
   return m;
 }
@@ -328,8 +328,7 @@ async function anadir(r, tipo) {
   aplicarFiltro();
   mapa.invalidateSize();
   mapa.setView([sitio.lat, sitio.lon], 10, { animate: false });
-  m.openPopup();
-  encajar(m);
+  abrirFicha(m);
 }
 
 $('buscador').onsubmit = async e => {
@@ -394,6 +393,7 @@ $('archivo').onchange = async e => {
       if (actual && !((s.mod || 0) > (actual.sitio.mod || 0))) continue;
       if (db) await operar('readwrite', t => t.put(s));
       actual?.remove();
+      if (abierto === s.id) cerrarFicha();
       pintar(s);
       aplicarFiltro();
       nuevos++;
@@ -403,6 +403,11 @@ $('archivo').onchange = async e => {
   } catch {
     avisar('No se ha podido cargar la copia.');
   }
+};
+
+$('nuevo').onclick = () => {
+  cerrarFicha();
+  $('texto').focus();
 };
 
 /* Álbum */
@@ -435,8 +440,7 @@ function abrirAlbum() {
       const m = marcadores.get(sitio.id);
       mapa.invalidateSize();
       mapa.setView([sitio.lat, sitio.lon], 10, { animate: false });
-      m.openPopup();
-      encajar(m);
+      abrirFicha(m);
     };
     rejilla.append(t);
   }
