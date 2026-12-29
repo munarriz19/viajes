@@ -49,6 +49,13 @@
     box-shadow: 0 12px 40px rgba(29,16,53,.45); animation: none; }
   body.inicio #copias { justify-content: center; }
   @keyframes entrar { from { opacity: 0; transform: translateY(30px); } }
+
+  /* Ficha de cada sitio */
+  .popup { display: flex; flex-direction: column; gap: 8px; width: 230px; }
+  .popup img { width: 100%; max-height: 180px; object-fit: contain; border-radius: 10px; }
+  .popup input[type=text], .popup input[type=number] { flex: none; width: 100%; padding: 8px 12px; border: 2px solid #cbbcf0; border-radius: 10px; font-size: 16px; }
+  .popup button { margin: 0; min-height: 40px; padding: 8px; font-size: 16px; }
+  .popup .foto { background: #ffd23f; }
 </style>
 </head>
 <body class="inicio">
@@ -122,13 +129,59 @@ function resumen() {
     : 'Busca el primer sitio que hayáis visitado';
 }
 
-function pintar(sitio) {
+/* Ajusta la ficha al alto del mapa y lo desplaza para que se vea entera */
+function encajar(m) {
+  const p = m?.getPopup();
+  if (!p?.isOpen()) return;
+  p.options.maxHeight = Math.max(150, mapa.getSize().y - 100);
+  p.update();
+  p._adjustPan();
+}
+mapa.on('popupopen', e => encajar(e.popup._source));
+
+/* Reduce la foto antes de guardarla */
+async function reducir(archivo) {
+  const img = await createImageBitmap(archivo, { imageOrientation: 'from-image' });
+  const escala = Math.min(1, 1000 / Math.max(img.width, img.height));
+  const lienzo = document.createElement('canvas');
+  lienzo.width = Math.round(img.width * escala);
+  lienzo.height = Math.round(img.height * escala);
+  lienzo.getContext('2d').drawImage(img, 0, 0, lienzo.width, lienzo.height);
+  return lienzo.toDataURL('image/jpeg', 0.75);
+}
+
+async function guardar(sitio) {
+  sitio.mod = Date.now();
+  try { await operar('readwrite', s => s.put(sitio)); avisar(''); return true; }
+  catch { avisar('Atención: el cambio no se ha podido guardar.'); return false; }
+}
+
+function ficha(sitio) {
   const caja = document.createElement('div');
   caja.className = 'popup';
-  const nombre = document.createElement('strong');
-  nombre.textContent = sitio.nombre;
-  const quitar = document.createElement('button');
-  quitar.textContent = 'Quitar chincheta';
+  const crear = (tipo, props) => Object.assign(document.createElement(tipo), props);
+  const nombre = crear('strong', { textContent: sitio.nombre });
+  const img = crear('img', { alt: `Foto de ${sitio.nombre}`, hidden: !sitio.foto });
+  if (sitio.foto) img.src = sitio.foto;
+  img.onload = () => encajar(marcadores.get(sitio.id));
+  const archivo = crear('input', { type: 'file', accept: 'image/*', hidden: true });
+  const poner = crear('button', { type: 'button', className: 'foto', textContent: sitio.foto ? 'Cambiar foto' : 'Añadir foto' });
+  poner.onclick = () => archivo.click();
+  archivo.onchange = async () => {
+    const f = archivo.files[0];
+    if (!f) return;
+    try { sitio.foto = await reducir(f); }
+    catch { return alert('No se ha podido leer esa foto. Prueba con una en formato JPG.'); }
+    img.src = sitio.foto;
+    img.hidden = false;
+    poner.textContent = 'Cambiar foto';
+    await guardar(sitio);
+  };
+  const ano = crear('input', { type: 'number', placeholder: 'Año', min: 1900, max: 2100, value: sitio.ano || '' });
+  ano.onchange = () => { sitio.ano = ano.value; guardar(sitio); };
+  const nota = crear('input', { type: 'text', placeholder: 'Un recuerdo…', maxLength: 200, value: sitio.nota || '' });
+  nota.onchange = () => { sitio.nota = nota.value; guardar(sitio); };
+  const quitar = crear('button', { type: 'button', textContent: 'Quitar chincheta' });
   quitar.onclick = async () => {
     if (!confirm(`¿Quitar ${sitio.nombre}?`)) return;
     try {
@@ -138,8 +191,12 @@ function pintar(sitio) {
       resumen();
     } catch { avisar('No se ha podido quitar.'); }
   };
-  caja.append(nombre, document.createElement('br'), quitar);
-  const m = L.marker([sitio.lat, sitio.lon], { icon: chincheta(sitio.pais), title: sitio.nombre, alt: sitio.nombre }).addTo(mapa).bindPopup(caja);
+  caja.append(nombre, img, poner, archivo, ano, nota, quitar);
+  return caja;
+}
+
+function pintar(sitio) {
+  const m = L.marker([sitio.lat, sitio.lon], { icon: chincheta(sitio.pais), title: sitio.nombre, alt: sitio.nombre }).addTo(mapa).bindPopup(ficha(sitio), { maxHeight: 380, minWidth: 230 });
   m.sitio = sitio;
   marcadores.set(sitio.id, m);
   return m;
@@ -214,17 +271,20 @@ $('archivo').onchange = async e => {
   try {
     const lista = JSON.parse(await f.text());
     const valido = s => s && typeof s.id === 'string' && typeof s.nombre === 'string'
-      && Number.isFinite(s.lat) && Number.isFinite(s.lon);
+      && Number.isFinite(s.lat) && Number.isFinite(s.lon)
+      && (!s.foto || String(s.foto).startsWith('data:image/'));
     if (!Array.isArray(lista) || !lista.every(valido)) throw new Error('formato');
     let nuevos = 0;
     for (const s of lista) {
-      if (marcadores.has(s.id)) continue;
+      const actual = marcadores.get(s.id);
+      if (actual && !((s.mod || 0) > (actual.sitio.mod || 0))) continue;
       if (db) await operar('readwrite', t => t.put(s));
+      actual?.remove();
       pintar(s);
       nuevos++;
     }
     resumen();
-    avisar(`Sitios añadidos: ${nuevos}`);
+    avisar(`Sitios añadidos o actualizados: ${nuevos}`);
   } catch {
     avisar('No se ha podido cargar la copia.');
   }
