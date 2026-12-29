@@ -56,6 +56,27 @@
   .popup input[type=text], .popup input[type=number] { flex: none; width: 100%; padding: 8px 12px; border: 2px solid #cbbcf0; border-radius: 10px; font-size: 16px; }
   .popup button { margin: 0; min-height: 40px; padding: 8px; font-size: 16px; }
   .popup .foto { background: #ffd23f; }
+
+  /* Filtros, tipos de sitio y resultados */
+  #filtros { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  #filtros button { font-size: 15px; min-height: 40px; padding: 6px 12px; background: #fff; }
+  #filtros button[aria-pressed=true] { background: #2b1656; color: #fff; }
+  body.inicio #filtros { justify-content: center; }
+  .resultado { background: #fff; color: #2b1656; border-radius: 16px; padding: 8px; margin-top: 8px; text-align: left; font-size: 16px; }
+  #resultados .resultado button { display: inline-block; width: auto; margin: 6px 6px 3px 0; background: #ffd23f; font-size: 15px; font-weight: 700; }
+  #resultados .resultado button + button { background: #c9fff0; }
+  .popup select, .popup input[type=url] { width: 100%; padding: 8px 12px; border: 2px solid #cbbcf0; border-radius: 10px; font: 16px inherit; background: #fff; flex: none; }
+  .popup .cambiar { background: #c9fff0; }
+  .chincheta span.quiero { background: #fff; border-color: #f4692e; }
+  .chincheta span.quiero::after { content: "★"; display: block; transform: rotate(45deg); color: #f4692e; font: 16px/24px sans-serif; text-align: center; }
+
+  /* Cabecera compacta para dejar sitio al mapa; las copias van abajo */
+  #copias { margin: 0; padding: 8px; justify-content: center; background: #fff8ec; }
+  body:not(.inicio) header { padding: 10px; }
+  body:not(.inicio) h1 { display: none; }
+  body:not(.inicio) #resumen { font-size: 14px; margin-bottom: 8px; padding: 4px 12px; }
+  body:not(.inicio) #filtros { margin-top: 8px; }
+  body.inicio #copias { position: absolute; z-index: 1000; bottom: 28px; left: 0; right: 0; background: none; }
 </style>
 </head>
 <body class="inicio">
@@ -68,13 +89,18 @@
   </form>
   <p id="aviso" role="status"></p>
   <div id="resultados"></div>
+  <div id="filtros" role="group" aria-label="Qué mostrar">
+    <button type="button" data-filtro="todos" aria-pressed="true">Todos</button>
+    <button type="button" data-filtro="visitado" aria-pressed="false">Visitados</button>
+    <button type="button" data-filtro="quiero" aria-pressed="false">Queremos ir</button>
+  </div>
+</header>
+<div id="mapa"></div>
   <div id="copias">
     <button type="button" id="exportar">Guardar copia</button>
     <button type="button" id="importar">Cargar copia</button>
     <input type="file" id="archivo" accept=".json,application/json" hidden>
   </div>
-</header>
-<div id="mapa"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -88,13 +114,11 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
 }).addTo(mapa);
 /* Chinchetas de colores: un color por país */
 const colores = ['#e0357a', '#6c3ce1', '#f4692e', '#0a9d7c', '#1677d2', '#c62f2f'];
-const chincheta = pais => {
-  const n = [...(pais || '')].reduce((a, c) => a * 31 + c.charCodeAt(0), 0);
-  return L.divIcon({
-    className: 'chincheta',
-    html: `<span style="background:${colores[n % colores.length]}"></span>`,
-    iconSize: [30, 30], iconAnchor: [15, 36], popupAnchor: [0, -34]
-  });
+const chincheta = sitio => {
+  const n = [...(sitio.pais || '')].reduce((a, c) => a * 31 + c.charCodeAt(0), 0);
+  const html = sitio.tipo === 'quiero' ? '<span class="quiero"></span>'
+    : `<span style="background:${colores[n % colores.length]}"></span>`;
+  return L.divIcon({ className: 'chincheta', html, iconSize: [30, 30], iconAnchor: [15, 36], popupAnchor: [0, -34] });
 };
 
 function subirBuscador() {
@@ -103,6 +127,8 @@ function subirBuscador() {
   mapa.invalidateSize();
 }
 mapa.on('click movestart', subirBuscador);
+
+new ResizeObserver(() => mapa.invalidateSize()).observe($('mapa'));
 
 /* Almacenamiento en el propio dispositivo (preparado para guardar fotos más adelante) */
 let db;
@@ -121,12 +147,29 @@ const operar = (modo, accion) => new Promise((ok, mal) => {
 
 const marcadores = new Map();
 
+let filtro = 'todos';
+const tipoDe = s => s.tipo === 'quiero' ? 'quiero' : 'visitado';
+
+function aplicarFiltro() {
+  for (const m of marcadores.values()) {
+    if (filtro === 'todos' || filtro === tipoDe(m.sitio)) m.addTo(mapa);
+    else m.remove();
+  }
+  document.querySelectorAll('#filtros button').forEach(b => b.setAttribute('aria-pressed', b.dataset.filtro === filtro));
+}
+document.querySelectorAll('#filtros button').forEach(b => b.onclick = () => {
+  filtro = b.dataset.filtro;
+  aplicarFiltro();
+  subirBuscador();
+});
+
 function resumen() {
-  const sitios = [...marcadores.values()].map(m => m.sitio);
-  const paises = new Set(sitios.map(s => s.pais).filter(Boolean)).size;
-  $('resumen').textContent = sitios.length
-    ? `Sitios visitados: ${sitios.length} · Países: ${paises}`
-    : 'Busca el primer sitio que hayáis visitado';
+  const todos = [...marcadores.values()].map(m => m.sitio);
+  const vistos = todos.filter(s => tipoDe(s) === 'visitado');
+  const paises = new Set(vistos.map(s => s.pais).filter(Boolean)).size;
+  $('resumen').textContent = todos.length
+    ? `Visitados: ${vistos.length} · Países: ${paises} · Queremos ir: ${todos.length - vistos.length}`
+    : 'Busca el primer sitio';
 }
 
 /* Ajusta la ficha al alto del mapa y lo desplaza para que se vea entera */
@@ -134,7 +177,9 @@ function encajar(m) {
   const p = m?.getPopup();
   if (!p?.isOpen()) return;
   p.options.maxHeight = Math.max(150, mapa.getSize().y - 100);
-  p.update();
+  // Recoloca sin volver a insertar el contenido, para no quitar el foco al campo que se está escribiendo
+  p._updateLayout();
+  p._updatePosition();
   p._adjustPan();
 }
 mapa.on('popupopen', e => encajar(e.popup._source));
@@ -177,10 +222,50 @@ function ficha(sitio) {
     poner.textContent = 'Cambiar foto';
     await guardar(sitio);
   };
-  const ano = crear('input', { type: 'number', placeholder: 'Año', min: 1900, max: 2100, value: sitio.ano || '' });
-  ano.onchange = () => { sitio.ano = ano.value; guardar(sitio); };
-  const nota = crear('input', { type: 'text', placeholder: 'Un recuerdo…', maxLength: 200, value: sitio.nota || '' });
-  nota.onchange = () => { sitio.nota = nota.value; guardar(sitio); };
+  const campo = (clave, props, etiqueta = 'input') => {
+    const c = crear(etiqueta, props);
+    c.setAttribute('aria-label', props.placeholder || clave);
+    c.value = sitio[clave] || '';
+    c.oninput = () => { sitio[clave] = c.value; guardar(sitio); };
+    return c;
+  };
+  const texto = (clave, placeholder) => campo(clave, { type: 'text', placeholder, maxLength: 300 });
+  const quiero = tipoDe(sitio) === 'quiero';
+  const campos = [];
+  if (quiero) {
+    const enlace = campo('enlace', { type: 'url', placeholder: 'Enlace a un artículo o vídeo' });
+    const abrirEnlace = crear('a', { target: '_blank', rel: 'noopener noreferrer', textContent: 'Abrir enlace' });
+    const verEnlace = () => {
+      const valido = /^https?:\/\//i.test(enlace.value);
+      abrirEnlace.hidden = !valido;
+      if (valido) abrirEnlace.href = enlace.value;
+    };
+    enlace.addEventListener('change', () => { verEnlace(); encajar(marcadores.get(sitio.id)); });
+    verEnlace();
+    campos.push(texto('ver', 'Qué queremos ver'), enlace, abrirEnlace, texto('recomienda', '¿Quién lo recomendó?'));
+  } else {
+    const mes = campo('mes', {}, 'select');
+    mes.setAttribute('aria-label', 'Mes');
+    mes.append(new Option('Mes (si os acordáis)', ''));
+    'Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre'.split(' ')
+      .forEach(n => mes.append(new Option(n, n)));
+    mes.value = sitio.mes || '';
+    campos.push(img, poner, archivo,
+      campo('ano', { type: 'number', placeholder: 'Año', min: 1900, max: 2100 }), mes,
+      texto('quien', '¿Con quién fuimos?'), texto('nota', 'Un recuerdo o lo que más gustó'));
+  }
+  const cambiar = crear('button', { type: 'button', className: 'cambiar', textContent: quiero ? '¡Ya hemos ido!' : 'Pasar a «Queremos ir»' });
+  cambiar.onclick = async () => {
+    sitio.tipo = quiero ? 'visitado' : 'quiero';
+    await guardar(sitio);
+    const m = marcadores.get(sitio.id);
+    m.setIcon(chincheta(sitio));
+    m.setPopupContent(ficha(sitio));
+    filtro = 'todos';
+    aplicarFiltro();
+    resumen();
+    encajar(m);
+  };
   const quitar = crear('button', { type: 'button', textContent: 'Quitar chincheta' });
   quitar.onclick = async () => {
     if (!confirm(`¿Quitar ${sitio.nombre}?`)) return;
@@ -191,19 +276,20 @@ function ficha(sitio) {
       resumen();
     } catch { avisar('No se ha podido quitar.'); }
   };
-  caja.append(nombre, img, poner, archivo, ano, nota, quitar);
+  caja.append(nombre, ...campos, cambiar, quitar);
   return caja;
 }
 
 function pintar(sitio) {
-  const m = L.marker([sitio.lat, sitio.lon], { icon: chincheta(sitio.pais), title: sitio.nombre, alt: sitio.nombre }).addTo(mapa).bindPopup(ficha(sitio), { maxHeight: 380, minWidth: 230 });
+  const m = L.marker([sitio.lat, sitio.lon], { icon: chincheta(sitio), title: sitio.nombre, alt: sitio.nombre }).addTo(mapa).bindPopup(ficha(sitio), { maxHeight: 380, minWidth: 230 });
   m.sitio = sitio;
   marcadores.set(sitio.id, m);
   return m;
 }
 
-async function anadir(r) {
+async function anadir(r, tipo) {
   const sitio = {
+    tipo,
     id: `${r.osm_type}-${r.osm_id}`,
     nombre: r.name || r.display_name.split(',')[0],
     pais: r.address?.country_code || '',
@@ -220,8 +306,12 @@ async function anadir(r) {
     try { await operar('readwrite', s => s.put(sitio)); }
     catch { avisar('Atención: este sitio no se ha podido guardar.'); }
   }
-  mapa.setView([sitio.lat, sitio.lon], 10);
+  filtro = 'todos';
+  aplicarFiltro();
+  mapa.invalidateSize();
+  mapa.setView([sitio.lat, sitio.lon], 10, { animate: false });
   m.openPopup();
+  encajar(m);
 }
 
 $('buscador').onsubmit = async e => {
@@ -240,11 +330,17 @@ $('buscador').onsubmit = async e => {
     const lista = await resp.json();
     avisar(lista.length ? 'Toca el sitio correcto:' : 'No lo encuentro. Prueba a añadir la provincia o el país.');
     for (const r of lista) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = r.display_name;
-      b.onclick = () => anadir(r);
-      $('resultados').append(b);
+      const caja = document.createElement('div');
+      caja.className = 'resultado';
+      caja.append(r.display_name, document.createElement('br'));
+      for (const [tipo, rotulo] of [['visitado', 'Ya hemos ido'], ['quiero', 'Queremos ir']]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = rotulo;
+        b.onclick = () => anadir(r, tipo);
+        caja.append(b);
+      }
+      $('resultados').append(caja);
     }
   } catch {
     avisar('No se ha podido buscar. Revisa la conexión.');
@@ -281,6 +377,7 @@ $('archivo').onchange = async e => {
       if (db) await operar('readwrite', t => t.put(s));
       actual?.remove();
       pintar(s);
+      aplicarFiltro();
       nuevos++;
     }
     resumen();
