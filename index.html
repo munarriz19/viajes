@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Nuestros viajes</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 18px system-ui, sans-serif; color: #1d2b36; background: #fff; }
+  body { display: flex; flex-direction: column; height: 100dvh; }
+  header { padding: 10px; background: #14506b; color: #fff; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  #resumen { margin: 0 0 8px; }
+  form { display: flex; gap: 8px; }
+  input { flex: 1; min-width: 0; font: inherit; padding: 12px; border: 0; border-radius: 8px; }
+  button { font: inherit; font-weight: 600; padding: 12px 16px; border: 0; border-radius: 8px; background: #ffc857; color: #1d2b36; cursor: pointer; }
+  #resultados { max-height: 40vh; overflow-y: auto; }
+  #resultados button { display: block; width: 100%; text-align: left; margin-top: 6px; background: #fff; font-weight: 400; }
+  #aviso { margin: 6px 0 0; }
+  #aviso:empty { display: none; }
+  #mapa { flex: 1; min-height: 0; }
+  .popup button { background: #f6d5d1; margin-top: 8px; font-size: 16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Nuestros viajes</h1>
+  <p id="resumen"></p>
+  <form id="buscador">
+    <input id="texto" type="search" placeholder="Escribe un pueblo o ciudad" aria-label="Pueblo o ciudad" autocomplete="off">
+    <button>Buscar</button>
+  </form>
+  <p id="aviso" role="status"></p>
+  <div id="resultados"></div>
+</header>
+<div id="mapa"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const avisar = t => { $('aviso').textContent = t; };
+
+const mapa = L.map('mapa', { worldCopyJump: true }).setView([30, 0], 2);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+}).addTo(mapa);
+L.Icon.Default.imagePath = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/';
+
+/* Almacenamiento en el propio dispositivo (preparado para guardar fotos más adelante) */
+let db;
+const abrir = () => new Promise((ok, mal) => {
+  const p = indexedDB.open('viajes', 1);
+  p.onupgradeneeded = () => p.result.createObjectStore('sitios', { keyPath: 'id' });
+  p.onsuccess = () => ok(p.result);
+  p.onerror = () => mal(p.error);
+});
+const operar = (modo, accion) => new Promise((ok, mal) => {
+  const t = db.transaction('sitios', modo);
+  const p = accion(t.objectStore('sitios'));
+  t.oncomplete = () => ok(p.result);
+  t.onerror = t.onabort = () => mal(t.error);
+});
+
+const marcadores = new Map();
+
+function resumen() {
+  const sitios = [...marcadores.values()].map(m => m.sitio);
+  const paises = new Set(sitios.map(s => s.pais).filter(Boolean)).size;
+  $('resumen').textContent = sitios.length
+    ? `Sitios visitados: ${sitios.length} · Países: ${paises}`
+    : 'Busca el primer sitio que hayáis visitado';
+}
+
+function pintar(sitio) {
+  const caja = document.createElement('div');
+  caja.className = 'popup';
+  const nombre = document.createElement('strong');
+  nombre.textContent = sitio.nombre;
+  const quitar = document.createElement('button');
+  quitar.textContent = 'Quitar chincheta';
+  quitar.onclick = async () => {
+    if (!confirm(`¿Quitar ${sitio.nombre}?`)) return;
+    try {
+      if (db) await operar('readwrite', s => s.delete(sitio.id));
+      marcadores.get(sitio.id).remove();
+      marcadores.delete(sitio.id);
+      resumen();
+    } catch { avisar('No se ha podido quitar.'); }
+  };
+  caja.append(nombre, document.createElement('br'), quitar);
+  const m = L.marker([sitio.lat, sitio.lon], { title: sitio.nombre, alt: sitio.nombre }).addTo(mapa).bindPopup(caja);
+  m.sitio = sitio;
+  marcadores.set(sitio.id, m);
+  return m;
+}
+
+async function anadir(r) {
+  const sitio = {
+    id: `${r.osm_type}-${r.osm_id}`,
+    nombre: r.name || r.display_name.split(',')[0],
+    pais: r.address?.country_code || '',
+    lat: Number(r.lat),
+    lon: Number(r.lon)
+  };
+  $('resultados').replaceChildren();
+  $('texto').value = '';
+  avisar('');
+  let m = marcadores.get(sitio.id);
+  if (!m) {
+    m = pintar(sitio);
+    resumen();
+    try { await operar('readwrite', s => s.put(sitio)); }
+    catch { avisar('Atención: este sitio no se ha podido guardar.'); }
+  }
+  mapa.setView([sitio.lat, sitio.lon], 10);
+  m.openPopup();
+}
+
+$('buscador').onsubmit = async e => {
+  e.preventDefault();
+  const q = $('texto').value.trim();
+  if (!q) return;
+  $('resultados').replaceChildren();
+  avisar('Buscando…');
+  const boton = e.target.querySelector('button');
+  boton.disabled = true;
+  try {
+    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&accept-language=es&q=' + encodeURIComponent(q);
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error(resp.status);
+    const lista = await resp.json();
+    avisar(lista.length ? 'Toca el sitio correcto:' : 'No lo encuentro. Prueba a añadir la provincia o el país.');
+    for (const r of lista) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = r.display_name;
+      b.onclick = () => anadir(r);
+      $('resultados').append(b);
+    }
+  } catch {
+    avisar('No se ha podido buscar. Revisa la conexión.');
+  }
+  setTimeout(() => { boton.disabled = false; }, 1000);
+};
+
+(async () => {
+  try {
+    db = await abrir();
+    (await operar('readonly', s => s.getAll())).forEach(pintar);
+    navigator.storage?.persist?.();
+  } catch {
+    avisar('Este navegador no deja guardar datos.');
+  }
+  resumen();
+})();
+</script>
+</body>
+</html>
