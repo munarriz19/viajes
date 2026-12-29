@@ -72,6 +72,25 @@
   .tarjeta .sinfoto { display: grid; place-items: center; background: #eee5d2; font-size: 40px; }
   .tarjeta span, .tarjeta small { padding-top: 6px; }
   .tarjeta small { font-weight: 400; font-size: 15px; }
+
+  /* Animaciones (se desactivan si el aparato pide reducir el movimiento) */
+  @media (prefers-reduced-motion: no-preference) {
+    .chincheta span { animation: caer .7s cubic-bezier(.3,1.6,.5,1) backwards; }
+    body.inicio header { animation: aparecer .6s ease-out; }
+    #ficha { animation: subir .35s ease-out; }
+    .polaroid { animation: posar .5s .15s ease-out backwards; }
+    .tarjeta { animation: posar .45s ease-out backwards; animation-delay: calc(var(--n, 0) * 70ms); }
+    button { transition: transform .12s; }
+    button:active { transform: scale(.94); }
+    .confeti { position: fixed; z-index: 3000; top: -40px; font-size: 28px; pointer-events: none; animation: llover 1.8s ease-in forwards; }
+  }
+  @media (min-width: 800px) and (prefers-reduced-motion: no-preference) { #ficha { animation-name: entrar-lado; } }
+  @keyframes caer { from { opacity: 0; translate: 0 -60px; } }
+  @keyframes aparecer { from { opacity: 0; scale: .85; } }
+  @keyframes subir { from { translate: 0 100%; } }
+  @keyframes entrar-lado { from { translate: 100% 0; } }
+  @keyframes posar { from { opacity: 0; rotate: -5deg; scale: .9; } }
+  @keyframes llover { to { translate: 0 110vh; rotate: 360deg; } }
 </style>
 </head>
 <body class="inicio">
@@ -171,6 +190,28 @@ function resumen() {
   $('resumen').textContent = todos.length
     ? `Visitados: ${vistos.length} · Países: ${paises} · Queremos ir: ${todos.length - vistos.length}`
     : 'Busca el primer sitio';
+}
+
+const quieto = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* Vuela hasta el sitio y, al llegar, abre su ficha */
+function irA(m) {
+  cerrarFicha();
+  mapa.invalidateSize();
+  if (quieto()) { mapa.setView(m.getLatLng(), 10, { animate: false }); return abrirFicha(m); }
+  mapa.once('moveend', () => { if (marcadores.get(m.sitio.id) === m) abrirFicha(m); });
+  mapa.flyTo(m.getLatLng(), 10, { duration: 1.6 });
+}
+
+function celebrar() {
+  if (quieto()) return;
+  for (let i = 0; i < 24; i++) {
+    const c = Object.assign(document.createElement('span'), { className: 'confeti', textContent: ['🎉', '✈️', '⭐', '🧳'][i % 4] });
+    c.style.left = `${Math.random() * 95}vw`;
+    c.style.animationDelay = `${Math.random() * .6}s`;
+    document.body.append(c);
+    setTimeout(() => c.remove(), 2600);
+  }
 }
 
 /* Panel con la ficha de un sitio */
@@ -279,6 +320,7 @@ function ficha(sitio) {
     aplicarFiltro();
     resumen();
     abrirFicha(m);
+    if (quiero) celebrar();
   };
   const quitar = crear('button', { type: 'button', textContent: 'Quitar chincheta' });
   quitar.onclick = async () => {
@@ -326,9 +368,7 @@ async function anadir(r, tipo) {
   }
   filtro = 'todos';
   aplicarFiltro();
-  mapa.invalidateSize();
-  mapa.setView([sitio.lat, sitio.lon], 10, { animate: false });
-  abrirFicha(m);
+  irA(m);
 }
 
 $('buscador').onsubmit = async e => {
@@ -438,10 +478,9 @@ function abrirAlbum() {
       filtro = 'todos';
       aplicarFiltro();
       const m = marcadores.get(sitio.id);
-      mapa.invalidateSize();
-      mapa.setView([sitio.lat, sitio.lon], 10, { animate: false });
-      abrirFicha(m);
+      irA(m);
     };
+    t.style.setProperty('--n', Math.min(rejilla.children.length, 8));
     rejilla.append(t);
   }
   $('album').hidden = false;
